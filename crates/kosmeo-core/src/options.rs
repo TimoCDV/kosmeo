@@ -339,10 +339,11 @@ impl Switch {
 named_enum! {
     /// How much of the energy engine a large graph gets.
     Detail {
-        /// The energy engine at any size, but for the coarse path: `kosmeo` takes it above `tuning.coarse_target` nodes,
-        /// `springs` from the lower of `exact_below` and 5,000 nodes (its repel term compares every pair).
+        /// The energy engine at any size, but for the coarse path: `kosmeo` takes it above the lower of `exact_below` and
+        /// `tuning.coarse_target` nodes, `springs` from the lower of `exact_below` and `tuning.exact_cap` (its repel term
+        /// compares every pair).
         Auto = "auto",
-        /// The energy engine at any size; `springs` refuses from the lower of `exact_below` and 5,000 nodes.
+        /// The energy engine at any size; `springs` refuses from the lower of `exact_below` and `tuning.exact_cap` nodes.
         Full = "full",
         /// The energy presets but `focus` and `grouped` are drawn as `classic` from the lower of `exact_below` and
         /// 5,000 nodes: seconds

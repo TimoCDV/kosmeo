@@ -270,9 +270,10 @@ pub struct Options {
     /// With subtree rows: the widest a band may be, in L; searched when unset.
     #[wasm_bindgen(js_name = bandWidth)]
     pub band_width: Option<u32>,
-    /// `"auto"` (the default): the energy engine at any size, but for the coarse path, which `kosmeo` takes above
-    /// `coarseTarget` nodes and `springs` from `exactBelow`; `"full"` keeps the exact engine (`springs` refuses there); `"fast"` draws the energy presets but `focus` and
-    /// `grouped` as `"classic"` from `exactBelow` nodes.
+    /// `"auto"` (the default): the energy engine at any size, but for the coarse path, which `kosmeo` takes above the
+    /// lower of `exactBelow` and `tuning.coarseTarget` nodes and `springs` from the lower of `exactBelow` and
+    /// `tuning.exactCap`; `"full"` keeps the exact engine (`springs` refuses there); `"fast"` draws the energy presets
+    /// but `focus` and `grouped` as `"classic"` from `exactBelow` nodes.
     pub detail: Option<String>,
     /// The node count from which `springs` starts on a coarse graph, and with `detail: "fast"` the energy presets are
     /// drawn as `"classic"`; 1,000 when unset.

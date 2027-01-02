@@ -540,7 +540,7 @@ pub fn layout(input: &GraphInput, options: &LayoutOptions) -> Result<LayoutResul
 
 /// The preset and engine that draw `options.preset` on a graph of `n` nodes. With `detail: Auto` the energy presets
 /// stay on the energy engine at every size, but for the coarse path: `kosmeo` takes it above `tuning.coarse_target`
-/// nodes, and `springs` from the lower of `exact_below` and 5,000 nodes, where the energy engine's exact mode ends (its
+/// nodes, and `springs` from the lower of `exact_below` and `tuning.exact_cap` nodes, where the energy engine's exact mode ends (its
 /// repel term compares every pair). With an option the coarse path has no place for, `springs` is drawn by `classic`'s
 /// forces. `detail: Full` keeps `springs` too, which then refuses (`TooLarge`). `detail: Fast` sends the energy presets to
 /// the force engine from there, so a large graph lays out in seconds instead of minutes, with more crossings. `focus` and `grouped` stay with the energy

@@ -144,7 +144,7 @@ result.free();
 - **Structured layouts:** `layered`, `tree`, `radial`, `balloon` and `circle`; `focus` (rings around a focus node) and `grouped` (a region per group), annealed below 1,000 nodes (slow above a few hundred) and built from 1,000 up to 1,000,000.
 - **GPU:** with WebGPU, `runLayout` hands the large levels of `classic`, `multilevel` and `kosmeo` and the descent of `stress` to the GPU, with the same positions as on the CPU; `device` picks `"auto"` (the default), `"cpu"` or `"gpu"`.
 - **Edge lengths:** `edgeLengths` gives each edge a target length relative to the others, on `stress`, `kosmeo` and `springs`.
-- **Clearing overlaps:** `clearOverlaps: true` pushes apart the nodes that overlap, on every preset; off by default, except on the coarse path, which `kosmeo` takes above 300 nodes and `springs` from 1,000.
+- **Clearing overlaps:** `clearOverlaps: true` pushes apart the nodes that overlap, on every preset; off by default, except on the coarse path, which by default `kosmeo` takes above 300 nodes and `springs` from 1,000 (`tuning.coarseTarget` and `exactBelow` move that).
 - **Runs without blocking:** `runLayout` steps a layout in slices on the main thread, in a Worker or in Node, with frames, abort and resume, and gives the same result bytes as a direct run.
 - **A work budget:** `budget` ("auto", or a number of work units: force evaluations on the force presets, annealing moves on the energy ones) bounds the work the same way on every machine; large force layouts stop at it, coarse levels first.
 - **Adding nodes:** `place: "new"` adds nodes to a drawn layout without moving the others; each new node lands within 2 edge lengths of its anchor.
