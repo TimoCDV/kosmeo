@@ -692,7 +692,7 @@ pub enum Start {
     /// every size; its work caps keep it near a second up to the energy engine's node limit.
     Planar,
     /// The pivot start: Pivot MDS refined by stress SGD, O(k (n + m)); what a preset's start becomes from the lower
-    /// of `exact_below` and 5,000 nodes up.
+    /// of `exact_below` and `tuning.exact_cap` nodes up.
     Pivot,
 }
 
@@ -790,10 +790,11 @@ pub struct LayoutOptions {
     /// With subtree rows: the widest a band may be, in L; `None` searches it.
     pub band_width: Option<u32>,
     /// `Auto` (the default): the energy engine at any size (up to the node limit), but for the coarse path, which
-    /// `kosmeo` takes above `tuning.coarse_target` nodes and `springs` from the lower of `exact_below` and 5,000; `Full`
-    /// keeps the exact engine (`springs` refuses there); `Fast` draws the energy presets but `focus` and `grouped` with `classic`'s forces from there.
+    /// `kosmeo` takes above the lower of `exact_below` and `tuning.coarse_target` nodes and `springs` from the lower of
+    /// `exact_below` and `tuning.exact_cap`; `Full` keeps the exact engine (`springs` refuses there); `Fast` draws
+    /// `kosmeo`, `springs` and `stress` with `classic`'s forces from there, never `focus` and `grouped`.
     pub detail: Detail,
-    /// The energy engine's exact mode ends at the lower of this and 5,000 nodes (its hop table grows with the square
+    /// The energy engine's exact mode ends at the lower of this and `tuning.exact_cap` nodes (its hop table grows with the square
     /// of the nodes): from there up it compares edge and pivot pairs instead of every pair, and a preset's own
     /// start gives way to the pivot start (`focus` and `grouped` keep their ring and group starts; `start: Auto` keeps its
     /// pick). With `detail: Fast` the energy presets are drawn as `classic` from there up.

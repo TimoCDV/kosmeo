@@ -301,10 +301,10 @@ pub(crate) const COARSE: &str = "laid out on a coarse graph by the energy engine
 pub(crate) const DENSE_COARSE: &str = "laid out on a coarse graph by classic's forces, as it is dense or stalled, then refined by them (detail: auto, above tuning.coarseTarget nodes)";
 /// `springs` laid out on a coarse graph and refined by `classic`'s forces.
 #[cfg(all(feature = "energy", feature = "multilevel"))]
-pub(crate) const SPRINGS_COARSE: &str = "laid out on a coarse graph by the energy engine, then refined by classic's forces (detail: auto, from exactBelow nodes)";
+pub(crate) const SPRINGS_COARSE: &str = "laid out on a coarse graph by the energy engine, then refined by classic's forces (detail: auto, past its exact mode)";
 /// `springs` laid out on a coarse graph by `classic`'s forces, as it is dense or stalled above the target (or at once).
 #[cfg(all(feature = "energy", feature = "multilevel"))]
-pub(crate) const SPRINGS_DENSE_COARSE: &str = "laid out on a coarse graph by classic's forces, as it is dense or stalled, then refined by them (detail: auto, from exactBelow nodes)";
+pub(crate) const SPRINGS_DENSE_COARSE: &str = "laid out on a coarse graph by classic's forces, as it is dense or stalled, then refined by them (detail: auto, past its exact mode)";
 /// The coarse path's size on `springs`, with an option it has no place for: its exact engine ends there.
 pub(crate) const KEPT_CLASSIC: &str = "classic's forces: a given start, previous positions, pins, a frame or edge weights have no place in the coarse path of springs";
 /// The coarse path's size, with an option it has no place for.
