@@ -1,13 +1,14 @@
-//! Multilevel `kosmeo` (`detail: "auto"` above `tuning.coarse_target` nodes): the graph is coarsened by
-//! [`kosmeo_multilevel::cluster::cluster`], the energy engine lays out the coarsest level (`classic`'s forces where it is
-//! dense), and `classic`'s forces refine it down level by level ([`kosmeo_multilevel::create_coarse`]).
+//! Multilevel `kosmeo` (`detail: "auto"` above `tuning.coarse_target` nodes) and `springs` (from `exact_below` nodes): the
+//! graph is coarsened by [`kosmeo_multilevel::cluster::cluster`], the energy engine lays out the coarsest level
+//! (`classic`'s forces where it is dense), and `classic`'s forces refine it down level by level
+//! ([`kosmeo_multilevel::create_coarse`]).
 
 use kosmeo_core::engine::{Job, LevelRun};
 use kosmeo_core::options::Detail;
 use kosmeo_core::rng::Rng;
 use kosmeo_core::{
-    BudgetUse, Engine, Graph, GraphInput, LayoutOptions, LayoutResult, Preset, Progress, Result,
-    Step, Switch, WorkBudget,
+    BudgetUse, Dimensions, Engine, Graph, GraphInput, LayoutOptions, LayoutResult, Preset,
+    Progress, Result, Step, Switch, WorkBudget,
 };
 use kosmeo_multilevel::coarsen::Level;
 
@@ -23,9 +24,55 @@ const ENERGY_SHARE: f32 = 0.9;
 /// milliseconds (measured 2026-12-20), so they lay it out.
 const DENSE_FROM: usize = 3;
 
-/// The coarse path for `kosmeo` on `input`, with why it is drawn as it is: on a coarse graph by the energy engine
-/// ([`crate::COARSE`]) or by `classic`'s forces, where it is dense or stalled above the target, the input itself when
-/// it stalls at its first level ([`crate::DENSE_COARSE`]).
+/// `springs` coarsens to a third of `tuning.coarse_target`: its moves compare every pair of nodes, so the energy phase
+/// grows faster with the coarse graph than `kosmeo`'s does.
+const SPRINGS_TARGET_SHARE: u32 = 3;
+
+/// The `cluster_separation` `springs` refines at when it is unset (0). It gives the nodes more even room than `kosmeo`
+/// has and still shows a tree's branches; from 0.9 up large trees and grids are `classic`'s round disc again. The
+/// crossings are about the same from 0.5 to 0.9 (five graphs of 1,000 to 5,000 nodes, measured 2027-01-02).
+const SPRINGS_SEPARATION: f64 = 0.7;
+
+/// In 3D `springs` makes a quarter of its moves on the coarse graph under `budget: "auto"`: on a grid and a tree of about
+/// 1,000 nodes the stress is the same within 0.001, in a third of the time (measured 2027-01-02). In 2D the energy
+/// engine halves them itself.
+const SPRINGS_MOVES_IN_SPACE: u32 = 4;
+
+/// The moves per node the energy phase plans.
+fn steps_of(options: &LayoutOptions) -> u32 {
+    let shortened = options.preset == Preset::Springs
+        && options.dimensions == Dimensions::Three
+        && options.budget == WorkBudget::Auto;
+    if shortened {
+        options.steps_per_node.div_ceil(SPRINGS_MOVES_IN_SPACE)
+    } else {
+        options.steps_per_node
+    }
+}
+
+/// The node count the coarsest level is brought under.
+fn target_of(options: &LayoutOptions) -> u32 {
+    let target = options.tuning.coarse_target;
+    let target = if options.preset == Preset::Springs {
+        target / SPRINGS_TARGET_SHARE
+    } else {
+        target
+    };
+    options.exact_below.min(target).max(1)
+}
+
+/// The blend towards logarithmic attraction the forces refine at.
+fn separation_of(options: &LayoutOptions) -> f64 {
+    if options.preset == Preset::Springs && options.cluster_separation == 0.0 {
+        SPRINGS_SEPARATION
+    } else {
+        options.cluster_separation
+    }
+}
+
+/// The coarse path for `kosmeo` or `springs` on `input`, with why it is drawn as it is: on a coarse graph by the energy engine
+/// ([`crate::COARSE`], [`crate::SPRINGS_COARSE`]) or by `classic`'s forces, where it is dense or stalled above the target, the input itself when
+/// it stalls at its first level ([`crate::DENSE_COARSE`], [`crate::SPRINGS_DENSE_COARSE`]).
 ///
 /// # Errors
 ///
@@ -35,7 +82,7 @@ pub(crate) fn create(
     options: &LayoutOptions,
 ) -> Result<(Box<dyn Engine>, &'static str)> {
     let graph = Graph::new(input);
-    let target = options.exact_below.min(options.tuning.coarse_target) as usize;
+    let target = target_of(options) as usize;
     let mut rng = Rng::new(options.seed);
     let levels =
         kosmeo_multilevel::cluster::cluster(&graph, target, options.tuning.shrink, &mut rng);
@@ -44,10 +91,11 @@ pub(crate) fn create(
     // it, and refuse 20,000 nodes
     let forces = top.edge_count() > DENSE_FROM * top.node_count()
         || !kosmeo_multilevel::cluster::small_enough(top, target);
-    let reason = if forces {
-        crate::DENSE_COARSE
-    } else {
-        crate::COARSE
+    let reason = match (options.preset == Preset::Springs, forces) {
+        (false, false) => crate::COARSE,
+        (false, true) => crate::DENSE_COARSE,
+        (true, false) => crate::SPRINGS_COARSE,
+        (true, true) => crate::SPRINGS_DENSE_COARSE,
     };
     let run = Coarse::new(input, options, &graph, levels, forces)?;
     Ok((Box::new(run), reason))
@@ -96,7 +144,7 @@ impl Coarse {
         }
         let top = levels.last().map_or(graph, |level| &level.graph);
         let count = top.node_count();
-        let target = options.exact_below.min(options.tuning.coarse_target).max(1);
+        let target = target_of(options);
         let coarse = coarse_input(input, top, &up, options.tuning.default_radius);
         // A numeric budget is split by the share of nodes each phase lays out
         let (energy_budget, force_budget) = match options.budget {
@@ -112,9 +160,18 @@ impl Coarse {
             }
             WorkBudget::Auto => (WorkBudget::Auto, WorkBudget::Auto),
         };
+        let springs = options.preset == Preset::Springs;
         let energy_options = LayoutOptions {
-            // The coarse graph is below the target: the exact engine, never this path again
-            detail: Detail::Full,
+            // The coarse graph is below the target: the exact engine, never this path again. `springs` keeps its
+            // shortened schedule, which the energy engine gives under `auto`
+            detail: if springs { Detail::Auto } else { Detail::Full },
+            // The energy engine refuses `springs` from here up, and the coarse graph may have as many nodes as it
+            exact_below: if springs {
+                u32::MAX
+            } else {
+                options.exact_below
+            },
+            steps_per_node: steps_of(options),
             budget: energy_budget,
             main_node: options.main_node.map(|v| up[v as usize]),
             hide: kosmeo_core::Hide::None,
@@ -123,6 +180,7 @@ impl Coarse {
         let energy = if forces {
             let classic = LayoutOptions {
                 preset: Preset::Classic,
+                cluster_separation: separation_of(options),
                 ..energy_options
             };
             kosmeo_multilevel::create(&coarse, &classic)?
@@ -131,6 +189,7 @@ impl Coarse {
         };
         let force_options = LayoutOptions {
             preset: Preset::Classic,
+            cluster_separation: separation_of(options),
             budget: force_budget,
             gravity: Some(
                 options
@@ -338,7 +397,10 @@ impl Engine for Coarse {
 
 #[cfg(test)]
 mod tests {
-    use crate::{COARSE, DENSE_COARSE, KEPT_EXACT, create_layout, engine_of, layout};
+    use crate::{
+        COARSE, DENSE_COARSE, KEPT_CLASSIC, KEPT_EXACT, SPRINGS_COARSE, SPRINGS_DENSE_COARSE,
+        create_layout, engine_of, layout,
+    };
     use kosmeo_core::options::{COARSE_GRAVITY, COARSE_GRAVITY_3D, Detail, Tuning};
     use kosmeo_core::{
         Dimensions, GraphInput, GravityUse, Hide, LayoutError, LayoutOptions, Preset, Start,
@@ -899,5 +961,109 @@ mod tests {
     #[test]
     fn at_or_below_the_target_stays_exact() {
         assert_eq!(engine_of(&small_target(), 300), "energy");
+    }
+
+    fn springs(dimensions: Dimensions) -> LayoutOptions {
+        LayoutOptions {
+            dimensions,
+            measures: Some(true),
+            ..LayoutOptions::preset(Preset::Springs)
+        }
+    }
+
+    #[test]
+    fn springs_draws_a_large_graph_itself_without_overlaps() {
+        let sparse = (grid(2_000), SPRINGS_COARSE);
+        let dense = (
+            GraphInput::new(2_000, gnm(2_000, 8_000)),
+            SPRINGS_DENSE_COARSE,
+        );
+        for (input, reason) in [sparse, dense] {
+            for dimensions in [Dimensions::Two, Dimensions::Three] {
+                let result = layout(&input, &springs(dimensions)).expect("lays out");
+
+                assert_eq!(
+                    result.drawn_as,
+                    Preset::Springs.name_in(dimensions),
+                    "{reason}"
+                );
+                assert_eq!(result.drawn_reason, reason);
+                assert_eq!(result.measures.node_overlaps, 0, "{dimensions:?} {reason}");
+            }
+        }
+    }
+
+    #[test]
+    fn springs_gives_its_nodes_room_unless_a_separation_is_set() {
+        let input = grid(1_200);
+        let drawn = |cluster_separation| {
+            let options = LayoutOptions {
+                cluster_separation,
+                ..springs(Dimensions::Two)
+            };
+            layout(&input, &options).expect("lays out").positions
+        };
+
+        let unset = drawn(0.0);
+
+        assert_eq!(unset, drawn(super::SPRINGS_SEPARATION));
+        assert_ne!(unset, drawn(0.5));
+    }
+
+    #[test]
+    fn springs_plans_fewer_moves_in_space_unless_a_budget_is_set() {
+        let plane = springs(Dimensions::Two);
+        let space = springs(Dimensions::Three);
+        let budgeted = LayoutOptions {
+            budget: WorkBudget::Units(1_000_000),
+            ..space.clone()
+        };
+
+        assert_eq!(super::steps_of(&plane), plane.steps_per_node);
+        assert_eq!(super::steps_of(&space), space.steps_per_node / 4);
+        assert_eq!(super::steps_of(&budgeted), space.steps_per_node);
+    }
+
+    #[test]
+    fn springs_takes_the_coarse_path_however_low_exact_below_is() {
+        // The energy engine refuses `springs` from `exact_below` nodes, and the coarse graph may have as many
+        for exact_below in [0, 1, 2, 60] {
+            let options = LayoutOptions {
+                exact_below,
+                ..springs(Dimensions::Two)
+            };
+
+            let result = layout(&grid(100), &options).expect("lays out");
+
+            assert_eq!(result.drawn_as, "springs", "exact_below {exact_below}");
+        }
+    }
+
+    #[test]
+    fn springs_stays_with_classic_where_the_coarse_path_has_no_place() {
+        let input = grid(1_200);
+        let weighted = GraphInput {
+            edge_weights: Some(vec![2.0; input.edges.len()]),
+            ..input.clone()
+        };
+        let plain = springs(Dimensions::Two);
+        let framed = LayoutOptions {
+            frame: Some([1_200.0, 800.0]),
+            ..plain.clone()
+        };
+        let warm = LayoutOptions {
+            previous: Some((0..2 * input.node_count).map(|v| v as f32).collect()),
+            ..plain.clone()
+        };
+        for (input, options) in [(&weighted, &plain), (&input, &framed), (&input, &warm)] {
+            let mut run = create_layout(input, options).expect("creates");
+
+            let result = run.result();
+
+            assert_eq!(result.drawn_as, "classic");
+            assert_eq!(result.drawn_reason, KEPT_CLASSIC);
+            assert!(result.chosen.drag);
+            assert_eq!(run.drag(0, 10.0, 10.0), Ok(()));
+        }
     }
 }

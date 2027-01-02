@@ -542,17 +542,20 @@ fn gives_levels_says_whether_a_run_hands_any_out() {
         ]
         .map(|options| (ring(), options)),
     );
-    // `kosmeo`'s coarse path: an energy phase, then classic's levels
+    // The coarse path of `kosmeo` and `springs`: an energy phase, then classic's levels
     let grid: Vec<[u32; 2]> = (0..400)
         .flat_map(|v| [[v, v + 1], [v, v + 20]])
         .filter(|&[v, u]| u < 400 && (u != v + 1 || u % 20 != 0))
         .collect();
     for dimensions in [Dimensions::Two, Dimensions::Three] {
-        let options = LayoutOptions {
-            dimensions,
-            ..quick(Preset::Kosmeo)
-        };
-        cases.push((GraphInput::new(400, grid.clone()), options));
+        for preset in [Preset::Kosmeo, Preset::Springs] {
+            let options = LayoutOptions {
+                dimensions,
+                exact_below: 400,
+                ..quick(preset)
+            };
+            cases.push((GraphInput::new(400, grid.clone()), options));
+        }
     }
     // `stress` descends over every pair below `exact_below`, and its restarts are whole runs here
     for (nodes, restarts) in [(400, 1), (400, 3), (40, 1)] {
@@ -579,8 +582,8 @@ fn gives_levels_says_whether_a_run_hands_any_out() {
         given += u32::from(says);
     }
     assert_eq!(
-        given, 7,
-        "classic, multilevel and the coarse path, in 2D and 3D, and stress"
+        given, 9,
+        "classic, multilevel and both coarse paths, in 2D and 3D, and stress"
     );
 }
 

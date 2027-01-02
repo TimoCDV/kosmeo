@@ -405,19 +405,21 @@ fn main() {
         );
         index
     }));
-    // `kosmeo`'s coarse path, in 2D and 3D: a 40 by 25 grid is sparse, so it coarsens and is laid out on its coarse
-    // graph, then refined by `classic`'s forces (a random graph coarsens dense and draws as `classic`)
+    // The coarse path of `kosmeo` and `springs`, in 2D and 3D: a 40 by 25 grid is sparse, so it coarsens and is laid out
+    // on its coarse graph, then refined by `classic`'s forces (a random graph coarsens dense and draws as `classic`)
     jobs.push(Box::new(move || {
         let mut index = String::new();
         let nodes = 1_000_u32;
         let edges = coarse_grid();
         let captions = captions_of(nodes);
-        for (name, space) in [
-            ("kosmeo-coarse-grid-1000.txt", false),
-            ("kosmeo-3d-coarse-grid-1000.txt", true),
+        for (name, preset, space) in [
+            ("kosmeo-coarse-grid-1000.txt", "kosmeo", false),
+            ("kosmeo-3d-coarse-grid-1000.txt", "kosmeo", true),
+            ("springs-coarse-grid-1000.txt", "springs", false),
+            ("springs-3d-coarse-grid-1000.txt", "springs", true),
         ] {
             write_case(&format!("{dir}/{name}"), &edges, &captions, None, None);
-            let base = LayoutOptions::named("kosmeo").expect("a known preset");
+            let base = LayoutOptions::named(preset).expect("a known preset");
             let options = if space {
                 LayoutOptions {
                     dimensions: kosmeo::Dimensions::Three,
@@ -444,7 +446,7 @@ fn main() {
             };
             _ = writeln!(
                 index,
-                "{name} kosmeo {nodes} {:016x}{extra}",
+                "{name} {preset} {nodes} {:016x}{extra}",
                 hash(&result.positions)
             );
         }

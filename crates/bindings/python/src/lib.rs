@@ -237,7 +237,7 @@ fn measures_dict<'py>(py: Python<'py>, m: &Measures) -> PyResult<Bound<'py, PyDi
 /// run that counts crossings, in 2D under `"auto"`, adds `chosen["crossing_work"]`, the work a move did on average.
 /// `clear_overlaps`: the node overlaps the finish leaves are cleared on every preset, the layout growing and boxes
 /// pushed apart; with a `frame` it is an uncapped push, unless `push_cap` is set. Unset, as `False`, except on
-/// `kosmeo`'s coarse path, which clears them.
+/// the coarse path of `kosmeo` and `springs`, which clears them.
 /// A warm start (`classic` and `multilevel`): `previous`
 /// (each node's `(x, y)`, or `(x, y, z)` in 3D, NaN for a new node; a result's `positions` pass back as they are), `pinned` (per node, `True` keeps its position), `anchor` (the node
 /// being expanded; new nodes start in rings around it) and `move_kind` (`"change"`, a mean move of at most 0.5 edge
@@ -260,8 +260,8 @@ fn measures_dict<'py>(py: Python<'py>, m: &Measures) -> PyResult<Bound<'py, PyDi
 /// end) after every batch of steps. `classic`'s force options (ignored by the other presets):
 /// `edge_weights` (per edge, finite and at least 0; the other
 /// presets refuse it) with `edge_weight_power` (1), `hubs` (`"neutral"`, `"outside"` for hubs pushed outward, or
-/// `"centre"`, kosmeo's own), `cluster_separation` (0 to 1, towards logarithmic attraction), `gravity` (`"auto"`, 0.05, or a number;
-/// 0.01 on `kosmeo`'s coarse path, 0.04 in 3D; `chosen["gravity"]` is `{"value", "auto"}`, `None` off `classic`), `gravity_grows` (`True`), `pack` (1: the other
+/// `"centre"`, kosmeo's own), `cluster_separation` (0 to 1, towards logarithmic attraction; 0 is 0.7 on the coarse path of `springs`), `gravity` (`"auto"`, 0.05, or a number;
+/// 0.01 on the coarse path of `kosmeo` and `springs`, 0.04 in 3D; `chosen["gravity"]` is `{"value", "auto"}`, `None` off `classic`), `gravity_grows` (`True`), `pack` (1: the other
 /// components packed this many edge lengths outside the main body; `None` leaves them unpacked) and `theta` (0.9).
 /// `edge_lengths` (`stress`, `kosmeo` and `springs`; the other presets refuse it): per edge, the length to draw it at
 /// beside the others, finite, above 0 and the longest at most 1,000 times the shortest; only their ratios count, and

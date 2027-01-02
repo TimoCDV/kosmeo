@@ -176,15 +176,18 @@ expect(
 
 expect('the tree preset is drawn as "tree", with no reason', result.drawnAs === "tree" && result.drawnReason === "");
 {
-  // springs from 1,000 nodes is drawn as classic, and says so
+  // springs from 1,000 nodes starts on a coarse graph, and detail "fast" draws it as classic: both say so
   const n = 1000;
   const ring = new Uint32Array(2 * n).map((_, i) => (i % 2 === 0 ? i / 2 : ((i - 1) / 2 + 1) % n));
-  const options = new Options();
-  options.preset = "springs";
-  const big = new Layout(n, ring, options);
-  while (!big.step(1000)) {}
-  const routed = big.result();
-  expect('springs at 1,000 nodes is drawn as "classic", with a reason', routed.drawnAs === "classic" && routed.drawnReason.length > 0);
+  for (const [detail, drawnAs] of [["auto", "springs"], ["fast", "classic"]]) {
+    const options = new Options();
+    options.preset = "springs";
+    options.detail = detail;
+    const big = new Layout(n, ring, options);
+    while (!big.step(1000)) {}
+    const result = big.result();
+    expect(`springs at 1,000 nodes with detail "${detail}" is drawn as "${drawnAs}", with a reason`, result.drawnAs === drawnAs && result.drawnReason.length > 0);
+  }
 }
 {
   const auto = hiddenOf("auto");

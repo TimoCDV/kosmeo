@@ -68,7 +68,7 @@ Stress is taken within the parts, since nodes in different parts have no distanc
 
 **Above 20,000 nodes only `mesh` and `tree` run**, at 50,000, for `classic`, `multilevel`, `tree` and `radial`. The random graphs cross so many edges there that counting them takes minutes for each drawing. A library that ran out of time or memory on a smaller graph isn't tried on these.
 
-**`springs` is itself only below 1,000 nodes.** From there kosmeo draws it as `classic`, as it does for every user, so the larger graphs measure `classic` under its name. Below it, a run anneals node by node and is far slower than the force layouts beside it.
+**`springs` works in two ways.** From 1,000 nodes kosmeo lays out a coarse graph first and refines it, as it does for every user. Below it, a run anneals node by node and is far slower than the force layouts beside it.
 
 **`tree` runs twice.** `tree` is the preset as it is: it wraps wide trees into rows of subtrees, so that the drawing fits a screen, which no other library here does. `plain tree` turns that off and gives one row per level, as d3-hierarchy, igraph and Graphviz `dot` draw it, so the same work is compared too. d3-hierarchy's own tree object is made before the clock starts, as every library gets its input prepared, while kosmeo finds the tree in the edges within its time.
 

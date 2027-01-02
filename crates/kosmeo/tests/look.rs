@@ -1,5 +1,5 @@
 //! The look rule (Steven, 2026-12-19): under `detail: "auto"` no preset reports being drawn as another, on the
-//! test-graph families at 400 and 1,200 nodes and a grid, in 2D and 3D, with one named exception.
+//! test-graph families at 400 and 1,200 nodes and a grid, in 2D and 3D.
 
 #![cfg(all(feature = "energy", feature = "multilevel", feature = "layered"))]
 
@@ -66,9 +66,7 @@ fn no_preset_under_auto_is_drawn_as_another() {
                     Err(error) => panic!("{name} on {graph}: {error}"),
                 };
                 let drawn = run.result().drawn_as;
-                // `springs` is drawn as `classic` from exact_below (1,000) nodes until it gets a path of its own
-                let excepted = preset == Preset::Springs && input.node_count >= options.exact_below;
-                if drawn != name && !excepted {
+                if drawn != name {
                     another.push(format!("{name} on {graph} is drawn as {drawn}"));
                 }
             }

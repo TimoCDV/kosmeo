@@ -21,8 +21,8 @@
 //! A layout with no preset named uses `kosmeo`; `classic` is the classic force-directed look. Layouts with a
 //! 3D form of their own also answer to a 3D name, an alias for the 2D preset in 3D (`ball` is `circle` with
 //! `dimensions: 3`); a caller may use either. The energy presets (`kosmeo`, `stress`,
-//! `springs`) lay out in exact mode below `exact_below` nodes (1,000 by default); from there up the graph goes to the
-//! force engine with `classic`'s forces, so above that size these presets give `classic`'s layout. `focus` and
+//! `springs`) lay out in exact mode on small graphs; above 300 nodes `kosmeo`, and from `exact_below` nodes (1,000 by
+//! default) `springs`, lay out a coarse graph first and refine it with `classic`'s forces. `focus` and
 //! `grouped` stay with the energy crate at every size: it anneals them below 1,000 nodes and builds them from there as
 //! their 3D forms are, since `classic` would draw neither rings nor groups.
 //!
@@ -182,7 +182,7 @@ fn create_drawn(input: &GraphInput, options: &LayoutOptions) -> Result<Drawn> {
             layout: drawn.name_in(options.dimensions),
         });
     }
-    let coarse = (drawn, kind) == (Preset::Kosmeo, EngineKind::Multilevel);
+    let coarse = on_coarse_path(drawn, kind);
     let (drawn, mut reason) = if drawn == options.preset {
         // The coarse path's size reached with an option it has no place for keeps the exact engine, and says so
         let kept = coarse_size(options, n) && !coarse;
@@ -192,6 +192,8 @@ fn create_drawn(input: &GraphInput, options: &LayoutOptions) -> Result<Drawn> {
         && n > options.tuning.coarse_target as usize
     {
         (drawn, FAST_COARSE)
+    } else if coarse_size(options, n) {
+        (drawn, KEPT_CLASSIC)
     } else {
         (drawn, ROUTED)
     };
@@ -235,7 +237,7 @@ fn create_drawn(input: &GraphInput, options: &LayoutOptions) -> Result<Drawn> {
         }),
         reason,
         goals: goals_of(options, forces, input),
-        drag: drags(options, input.node_count),
+        drag: drags_for(input, options),
     };
     // With `hide`, what drew the visible part (the coarse path, or `classic` past its gates) is what drew the layout
     if let Some(shown) = visible {
@@ -265,8 +267,13 @@ pub fn drags(options: &LayoutOptions, n: u32) -> bool {
     route(options, n as usize).0 == Preset::Classic && options.dimensions == Dimensions::Two
 }
 
+/// [`drags`] on `input`, whose edge weights keep a large `springs` run with `classic`.
+pub fn drags_for(input: &GraphInput, options: &LayoutOptions) -> bool {
+    routed(input, options).0 == Preset::Classic && options.dimensions == Dimensions::Two
+}
+
 /// Whether a run of `options` on `n` nodes hands out work ([`Engine::take_level`]), so a GPU can run it: the levels of
-/// `classic`, `multilevel` and `kosmeo`'s coarse path, and from `exact_below` nodes the descent of `stress` without
+/// `classic`, `multilevel` and the coarse path of `kosmeo` and `springs`, and from `exact_below` nodes the descent of `stress` without
 /// `restarts`, in 2D and 3D, without `hide` and from no previous positions. Of a graph
 /// placed at create (under 2 nodes, or without edges) the run is done and has none left to hand out.
 pub fn gives_levels(options: &LayoutOptions, n: u32) -> bool {
@@ -292,20 +299,42 @@ pub(crate) const COARSE: &str = "laid out on a coarse graph by the energy engine
 /// `kosmeo` laid out on a coarse graph by `classic`'s forces, as it is dense or stalled above the target (or at once).
 #[cfg(all(feature = "energy", feature = "multilevel"))]
 pub(crate) const DENSE_COARSE: &str = "laid out on a coarse graph by classic's forces, as it is dense or stalled, then refined by them (detail: auto, above tuning.coarseTarget nodes)";
+/// `springs` laid out on a coarse graph and refined by `classic`'s forces.
+#[cfg(all(feature = "energy", feature = "multilevel"))]
+pub(crate) const SPRINGS_COARSE: &str = "laid out on a coarse graph by the energy engine, then refined by classic's forces (detail: auto, from exactBelow nodes)";
+/// `springs` laid out on a coarse graph by `classic`'s forces, as it is dense or stalled above the target (or at once).
+#[cfg(all(feature = "energy", feature = "multilevel"))]
+pub(crate) const SPRINGS_DENSE_COARSE: &str = "laid out on a coarse graph by classic's forces, as it is dense or stalled, then refined by them (detail: auto, from exactBelow nodes)";
+/// The coarse path's size on `springs`, with an option it has no place for: its exact engine ends there.
+pub(crate) const KEPT_CLASSIC: &str = "classic's forces: a given start, previous positions, pins, a frame or edge weights have no place in the coarse path of springs";
 /// The coarse path's size, with an option it has no place for.
 pub(crate) const KEPT_EXACT: &str = "the exact energy engine: a given start, previous positions, pins, restarts, a frame or edge lengths have no place in the coarse path";
 
-/// Whether `kosmeo` on `n` nodes is past the coarse path's size: under `detail: "auto"` only (Steven, 2026-12-10: no
-/// hidden engine switches), above `tuning.coarse_target` or `exact_below`, whichever is lower.
+/// Whether `kosmeo` or `springs` on `n` nodes is past the coarse path's size, under `detail: "auto"` only (Steven,
+/// 2026-12-10: no hidden engine switches): `kosmeo` above `tuning.coarse_target` or `exact_below`, whichever is lower,
+/// `springs` where its exact mode ends.
 fn coarse_size(options: &LayoutOptions, n: usize) -> bool {
     cfg!(all(feature = "energy", feature = "multilevel"))
-        && options.preset == Preset::Kosmeo
         && options.detail == Detail::Auto
-        && n > options.exact_below.min(options.tuning.coarse_target) as usize
+        && match options.preset {
+            Preset::Kosmeo => n > options.exact_below.min(options.tuning.coarse_target) as usize,
+            Preset::Springs => past_exact(options, n),
+            _ => false,
+        }
+}
+
+/// Whether `n` nodes are past the energy engine's exact mode, which compares every pair of nodes.
+fn past_exact(options: &LayoutOptions, n: usize) -> bool {
+    n >= options.exact_below.min(options.tuning.exact_cap) as usize
+}
+
+/// Whether a run routed to `drawn` on `kind` takes the coarse path.
+fn on_coarse_path(drawn: Preset, kind: EngineKind) -> bool {
+    matches!(drawn, Preset::Kosmeo | Preset::Springs) && kind == EngineKind::Multilevel
 }
 
 /// Whether a run of `options` on `n` nodes takes the coarse path: its size, and no option it has no place for (those
-/// keep the exact engine, Steven 2026-12-10).
+/// keep `kosmeo` on the exact engine, Steven 2026-12-10, and `springs`, past its exact mode, with `classic`).
 fn coarse_fits(options: &LayoutOptions, n: usize) -> bool {
     coarse_size(options, n)
         && options.start == Start::Preset
@@ -471,7 +500,7 @@ pub(crate) fn engine(input: &GraphInput, options: &LayoutOptions) -> Result<Box<
         #[cfg(feature = "energy")]
         EngineKind::Energy => kosmeo_energy::create(input, options),
         // The coarse path, as the hidden-type mode's parts reach it
-        EngineKind::Multilevel if routed.0 == Preset::Kosmeo => {
+        EngineKind::Multilevel if on_coarse_path(routed.0, routed.1) => {
             coarse_engine(input, options).map(|(run, _)| run)
         }
         #[cfg(feature = "multilevel")]
@@ -510,15 +539,15 @@ pub fn layout(input: &GraphInput, options: &LayoutOptions) -> Result<LayoutResul
 }
 
 /// The preset and engine that draw `options.preset` on a graph of `n` nodes. With `detail: Auto` the energy presets
-/// stay on the energy engine at every size, but for `springs`, which goes to the force engine with `classic`'s forces
-/// from the lower of `exact_below` and 5,000 nodes, where the energy engine's exact mode ends (its repel term compares
-/// every pair). `detail: Full` keeps `springs` too, which then refuses (`TooLarge`). `detail: Fast` sends the energy
-/// presets to the force engine from there, so a
-/// large graph lays out in seconds instead of minutes, with more crossings. `focus` and `grouped` stay with the energy
+/// stay on the energy engine at every size, but for the coarse path: `kosmeo` takes it above `tuning.coarse_target`
+/// nodes, and `springs` from the lower of `exact_below` and 5,000 nodes, where the energy engine's exact mode ends (its
+/// repel term compares every pair). With an option the coarse path has no place for, `springs` is drawn by `classic`'s
+/// forces. `detail: Full` keeps `springs` too, which then refuses (`TooLarge`). `detail: Fast` sends the energy presets to
+/// the force engine from there, so a large graph lays out in seconds instead of minutes, with more crossings. `focus` and `grouped` stay with the energy
 /// crate at every size, which builds them from 1,000 nodes up: `classic` would silently draw neither rings nor groups.
 pub(crate) fn route(options: &LayoutOptions, n: usize) -> (Preset, EngineKind) {
     let preset = options.preset;
-    let large = n >= options.exact_below.min(options.tuning.exact_cap) as usize;
+    let large = past_exact(options, n);
     match preset.engine() {
         EngineKind::Energy if matches!(preset, Preset::Focus | Preset::Grouped) => {
             (preset, EngineKind::Energy)
@@ -544,10 +573,16 @@ pub(crate) fn route(options: &LayoutOptions, n: usize) -> (Preset, EngineKind) {
 }
 
 /// [`route`] on `input`: with edge lengths `kosmeo` keeps the exact engine at every size, for the forces that refine its
-/// coarse path have no lengths.
+/// coarse path have no lengths. `springs` past its exact mode goes to `classic` with edge lengths, which refuses them, and
+/// with edge weights, which only `classic` honours.
 fn routed(input: &GraphInput, options: &LayoutOptions) -> (Preset, EngineKind) {
     match route(options, input.node_count as usize) {
         (Preset::Kosmeo, _) if input.edge_lengths.is_some() => (Preset::Kosmeo, EngineKind::Energy),
+        (Preset::Springs, EngineKind::Multilevel)
+            if input.edge_lengths.is_some() || input.edge_weights.is_some() =>
+        {
+            (Preset::Classic, EngineKind::Multilevel)
+        }
         routed => routed,
     }
 }
@@ -1236,11 +1271,16 @@ mod tests {
             ..LayoutOptions::preset(preset)
         };
         // `kosmeo` takes the coarse path above `tuning.coarse_target` (300) under `auto`, on the force engine; a build
-        // with one of the two engines has no coarse path
+        // with one of the two engines has no coarse path, and leaves a large `springs` to `classic`
         let coarse = if cfg!(all(feature = "energy", feature = "multilevel")) {
             EngineKind::Multilevel
         } else {
             EngineKind::Energy
+        };
+        let large_springs = if coarse == EngineKind::Multilevel {
+            Preset::Springs
+        } else {
+            Preset::Classic
         };
         assert_eq!(
             route(&LayoutOptions::preset(Preset::Kosmeo), 9_001),
@@ -1277,7 +1317,7 @@ mod tests {
         );
         assert_eq!(
             route(&LayoutOptions::preset(Preset::Springs), 1_000),
-            (Preset::Classic, EngineKind::Multilevel)
+            (large_springs, EngineKind::Multilevel)
         );
         // Past the exact mode's cap whatever exact_below says
         let raised = LayoutOptions {
@@ -1287,7 +1327,7 @@ mod tests {
         assert_eq!(route(&raised, 4_999), (Preset::Springs, EngineKind::Energy));
         assert_eq!(
             route(&raised, 6_000),
-            (Preset::Classic, EngineKind::Multilevel)
+            (large_springs, EngineKind::Multilevel)
         );
         // The force and layered presets, focus and grouped keep their own engine at any size, `detail: Fast` too
         assert_eq!(

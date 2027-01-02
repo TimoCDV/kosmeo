@@ -339,8 +339,8 @@ impl Switch {
 named_enum! {
     /// How much of the energy engine a large graph gets.
     Detail {
-        /// The energy engine at any size, but for `springs`, drawn as `classic` from the lower of `exact_below` and
-        /// 5,000 nodes (its repel term compares every pair).
+        /// The energy engine at any size, but for the coarse path: `kosmeo` takes it above `tuning.coarse_target` nodes,
+        /// `springs` from the lower of `exact_below` and 5,000 nodes (its repel term compares every pair).
         Auto = "auto",
         /// The energy engine at any size; `springs` refuses from the lower of `exact_below` and 5,000 nodes.
         Full = "full",
@@ -788,9 +788,9 @@ pub struct LayoutOptions {
     pub subtree_rows: Switch,
     /// With subtree rows: the widest a band may be, in L; `None` searches it.
     pub band_width: Option<u32>,
-    /// `Auto` (the default): the energy engine at any size (up to the node limit), but `springs` is drawn by the force
-    /// engine with `classic`'s forces from the lower of `exact_below` and 5,000 nodes; `Full` keeps `springs` too (it
-    /// refuses there); `Fast` draws the energy presets but `focus` and `grouped` with `classic`'s forces from there.
+    /// `Auto` (the default): the energy engine at any size (up to the node limit), but for the coarse path, which
+    /// `kosmeo` takes above `tuning.coarse_target` nodes and `springs` from the lower of `exact_below` and 5,000; `Full`
+    /// keeps the exact engine (`springs` refuses there); `Fast` draws the energy presets but `focus` and `grouped` with `classic`'s forces from there.
     pub detail: Detail,
     /// The energy engine's exact mode ends at the lower of this and 5,000 nodes (its hop table grows with the square
     /// of the nodes): from there up it compares edge and pivot pairs instead of every pair, and a preset's own
@@ -841,16 +841,17 @@ pub struct LayoutOptions {
     /// `On`: a last pass clears the overlaps between node boxes the finish leaves, on every preset
     /// ([`crate::clear::clear_overlaps`]). The layout grows as far as that takes, past `floor_cap` and `compactness`
     /// too; with pinned nodes it doesn't grow. With a frame it is [`LayoutOptions::frame_push`] instead. `Auto` (the
-    /// default) leaves them, as `Off` does, except on `kosmeo`'s coarse path, which clears them.
+    /// default) leaves them, as `Off` does, except on the coarse path of `kosmeo` and `springs`, which clears them.
     pub clear_overlaps: Switch,
     /// How a force layout sets its steps; `None` is `fast`.
     pub motion: Option<Motion>,
     /// `classic`: where hubs go ([`Hubs::Outside`] pushes them outward); the other presets ignore it.
     pub hubs: Hubs,
     /// `classic`: 0 to 1, a blend from linear attraction (0, the default) towards logarithmic attraction, `ln(1 + d)` (1).
+    /// On the coarse path of `springs` 0 is 0.7.
     pub cluster_separation: f64,
     /// `classic`: the pull towards the centre, at least 0; `None` ("auto") is [`AUTO_GRAVITY`] in 2D and
-    /// [`AUTO_GRAVITY_3D`] in 3D, and [`coarse_gravity`] on `kosmeo`'s coarse path.
+    /// [`AUTO_GRAVITY_3D`] in 3D, and [`coarse_gravity`] on the coarse path of `kosmeo` and `springs`.
     pub gravity: Option<f64>,
     /// `classic`: gravity growing with distance rather than constant; on by default.
     pub gravity_grows: bool,
@@ -1032,7 +1033,8 @@ pub struct Tuning {
     /// How far right of a node's centre its caption starts, in drawn units.
     pub caption_gap: f64,
     /// `kosmeo` under `detail: "auto"`: above this many nodes (or `exact_below`, whichever is lower) the graph is
-    /// coarsened to at most this many, the energy engine lays that out and `classic`'s forces refine it.
+    /// coarsened to at most this many, the energy engine lays that out and `classic`'s forces refine it. `springs` coarsens
+    /// to a third of it, from `exact_below` nodes.
     pub coarse_target: u32,
 }
 

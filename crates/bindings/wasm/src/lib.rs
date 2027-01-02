@@ -216,8 +216,8 @@ pub struct Options {
     #[wasm_bindgen(js_name = pushCap)]
     pub push_cap: Option<f32>,
     /// Clear the node overlaps the finish leaves, on every preset: the layout grows and boxes are pushed apart; `false`
-    /// reports them in `missed`. Unset, as `false`, except on `kosmeo`'s coarse path, which clears them. With a frame it
-    /// is an uncapped push, unless `pushCap` is set.
+    /// reports them in `missed`. Unset, as `false`, except on the coarse path of `kosmeo` and `springs`, which clears
+    /// them. With a frame it is an uncapped push, unless `pushCap` is set.
     #[wasm_bindgen(js_name = clearOverlaps)]
     pub clear_overlaps: Option<bool>,
     /// Whether `result()` takes the full measures (`crossings`, `clash`, `angularResolution`, `spread`, `missed`): unset,
@@ -270,12 +270,12 @@ pub struct Options {
     /// With subtree rows: the widest a band may be, in L; searched when unset.
     #[wasm_bindgen(js_name = bandWidth)]
     pub band_width: Option<u32>,
-    /// `"auto"` (the default): the energy engine at any size, but `springs` is drawn as `"classic"` from `exactBelow`
-    /// nodes; `"full"` keeps `springs` too (it refuses there); `"fast"` draws the energy presets but `focus` and
+    /// `"auto"` (the default): the energy engine at any size, but for the coarse path, which `kosmeo` takes above
+    /// `coarseTarget` nodes and `springs` from `exactBelow`; `"full"` keeps the exact engine (`springs` refuses there); `"fast"` draws the energy presets but `focus` and
     /// `grouped` as `"classic"` from `exactBelow` nodes.
     pub detail: Option<String>,
-    /// The node count from which `springs` (and with `detail: "fast"` the energy presets) are drawn as `"classic"`;
-    /// 1,000 when unset.
+    /// The node count from which `springs` starts on a coarse graph, and with `detail: "fast"` the energy presets are
+    /// drawn as `"classic"`; 1,000 when unset.
     #[wasm_bindgen(js_name = exactBelow)]
     pub exact_below: Option<u32>,
     /// `hide: "auto"`: the largest share of the nodes a type may hide and still be chosen; 0.5 when unset.
@@ -334,10 +334,11 @@ pub struct Options {
     /// `"centre"` (kosmeo's own: hubs drawn inwards).
     pub hubs: Option<String>,
     /// `classic`: 0 to 1, a blend from linear attraction (0, the default) towards logarithmic attraction (1).
+    /// On the coarse path of `springs` 0 is 0.7.
     #[wasm_bindgen(js_name = clusterSeparation)]
     pub cluster_separation: Option<f64>,
-    /// `classic`: the pull towards the centre: `"auto"` (the default, 0.05, and 0.01 on `kosmeo`'s coarse path, 0.04
-    /// in 3D) or a number at least 0; `result().chosen.gravity` reports it.
+    /// `classic`: the pull towards the centre: `"auto"` (the default, 0.05, and 0.01 on the coarse path of `kosmeo`
+    /// and `springs`, 0.04 in 3D) or a number at least 0; `result().chosen.gravity` reports it.
     pub gravity: JsValue,
     /// `classic`: gravity growing with distance; `true` when unset.
     #[wasm_bindgen(js_name = gravityGrows)]
@@ -1100,7 +1101,7 @@ impl Layout {
             done: false,
             types: given.types.unwrap_or_default(),
             engine,
-            drags: kosmeo::drags(&options, node_count),
+            drags: kosmeo::drags_for(&input, &options),
             tuned: tuned(&options.tuning),
             // With edge lengths `kosmeo` keeps the exact engine, and `stress` its descent
             gives_levels: input.edge_lengths.is_none()
@@ -1431,8 +1432,8 @@ pub struct Finished {
     /// the high corner.
     #[wasm_bindgen(js_name = groupBounds)]
     pub group_bounds: Vec<f32>,
-    /// The preset that drew the layout: the one asked for, or the one it was routed to (`springs` from `exactBelow`
-    /// nodes, and with `detail: "fast"` the other energy presets but `focus` and `grouped`, are drawn as `"classic"`).
+    /// The preset that drew the layout: the one asked for, or the one it was routed to (with `detail: "fast"` the energy
+    /// presets but `focus` and `grouped` are drawn as `"classic"`).
     #[wasm_bindgen(js_name = drawnAs)]
     pub drawn_as: String,
     /// Why it was drawn as another preset; empty when it wasn't.

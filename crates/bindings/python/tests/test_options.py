@@ -132,7 +132,9 @@ def test_the_result_names_the_preset_that_drew_it():
     out = kosmeo.layout(4, EDGES, "tree")
     assert (out["drawn_as"], out["drawn_reason"]) == ("tree", "")
     ring = [(v, (v + 1) % 1000) for v in range(1000)]
-    routed = kosmeo.layout(1000, ring, "springs", measures=False)
+    large = kosmeo.layout(1000, ring, "springs", measures=False)
+    assert large["drawn_as"] == "springs" and "coarse graph" in large["drawn_reason"]
+    routed = kosmeo.layout(1000, ring, "springs", detail="fast", measures=False)
     assert routed["drawn_as"] == "classic" and routed["drawn_reason"]
     assert "springs" in kosmeo.PRESETS and len(kosmeo.PRESETS) == 12
     assert out["hide_candidates"] == [] and out["hidden_types"] == []
@@ -157,7 +159,7 @@ def test_chosen_reports_and_options_pin_the_automatic_choices():
     kept = kosmeo.layout(4, EDGES, "kosmeo", exact_below=3, detail="full")
     assert kept["drawn_as"] == "kosmeo" and kept["chosen"]["engine"] == "energy"
     springs = kosmeo.layout(4, EDGES, "springs", exact_below=3)
-    assert springs["drawn_as"] == "classic" and springs["chosen"]["engine"] == "force"
+    assert springs["drawn_as"] == "springs" and springs["chosen"]["engine"] == "force"
     ring = kosmeo.layout(4, EDGES, "circle", circle_start="greedy")
     assert ring["chosen"]["circle"] == {"start": "greedy", "lift": False}
     lifted = kosmeo.layout(4, EDGES, "circle", circle_lift=True)
