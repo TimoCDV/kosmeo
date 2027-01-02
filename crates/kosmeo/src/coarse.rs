@@ -161,6 +161,11 @@ impl Coarse {
             WorkBudget::Auto => (WorkBudget::Auto, WorkBudget::Auto),
         };
         let springs = options.preset == Preset::Springs;
+        let mut tuning = options.tuning;
+        if springs {
+            // Nor from this cap up, which a caller may set below the coarse graph's size
+            tuning.exact_cap = kosmeo_energy::NODE_LIMIT;
+        }
         let energy_options = LayoutOptions {
             // The coarse graph is below the target: the exact engine, never this path again. `springs` keeps its
             // shortened schedule, which the energy engine gives under `auto`
@@ -171,6 +176,7 @@ impl Coarse {
             } else {
                 options.exact_below
             },
+            tuning,
             steps_per_node: steps_of(options),
             budget: energy_budget,
             main_node: options.main_node.map(|v| up[v as usize]),
@@ -1036,6 +1042,20 @@ mod tests {
             let result = layout(&grid(100), &options).expect("lays out");
 
             assert_eq!(result.drawn_as, "springs", "exact_below {exact_below}");
+        }
+    }
+
+    #[test]
+    fn springs_takes_the_coarse_path_however_low_exact_cap_is() {
+        // The energy engine refuses `springs` from this cap too. A high `coarse_target` meets even the default one
+        for (exact_cap, coarse_target) in [(1, 300), (50, 300), (400, 3_000)] {
+            let mut options = springs(Dimensions::Two);
+            options.tuning.exact_cap = exact_cap;
+            options.tuning.coarse_target = coarse_target;
+
+            let result = layout(&grid(1_600), &options).expect("lays out");
+
+            assert_eq!(result.drawn_as, "springs", "exact_cap {exact_cap}");
         }
     }
 
