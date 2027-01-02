@@ -2,7 +2,9 @@
 // browser, every level from 200 nodes on the GPU; then ("device") what `runLayout`'s device option promises. Prints the
 // adapter; without one it fails, unless --allow-none.
 // Run after build-wasm: node scripts/check-gpu.ts [--firefox] [--low-power] [--software] [--allow-none]
-// [--browser=PATH] [--pkg=DIR] [NAME ...]
+// [--browser=PATH] [--pkg=DIR] [--serve=PORT] [NAME ...]
+// --serve opens no browser: another device's browser opens the page and runs the list. WebGPU needs a secure page, so a
+// phone reaches it as its own localhost: over USB, `adb reverse tcp:PORT tcp:PORT`, then http://localhost:PORT/page/page.html?list
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -116,7 +118,63 @@ const GRAPHS: Graph[] = [
   ),
 ];
 
+// What the page lays out and says, whether this script drives its browser or another device's opened it
+type Ran = { here: { hash: string; chosen: string }; there: { hash: string; chosen: string }; levels: { nodes: number; iterations?: number; failed?: string }[] };
+type Said = { adapter?: string | null; graph?: string; ran?: Ran; checks?: [string, boolean, string][]; error?: string; done?: boolean };
+const chosen = GRAPHS.filter((g) => !names.length || names.some((name) => g.name.includes(name)));
+const withDevice = !names.length || names.includes("device");
+let failed = 0, checked = false;
+
+function judge(graph: Graph, { here, there, levels }: Ran): void {
+  // The finest level too
+  const all = levels.at(-1)?.nodes === graph.nodes && levels.every((l) => (l.iterations ?? 0) > 0);
+  const ok = all && here.hash === there.hash && here.chosen === there.chosen;
+  failed += ok ? 0 : 1;
+  const ran = levels.map((l) => `${l.nodes}:${l.iterations ?? `failed ${l.failed}`}`).join(" ");
+  console.log(`${ok ? "ok  " : "FAIL"}  ${graph.name}  cpu ${here.hash}  gpu ${there.hash}  levels ${ran}`);
+  if (here.chosen !== there.chosen) console.log(`      ${here.chosen}\n      ${there.chosen}`);
+}
+
+function judgeDevice(checks: [string, boolean, string][]): void {
+  for (const [what, ok, got] of checks) {
+    failed += ok ? 0 : 1;
+    console.log(`${ok ? "ok  " : "FAIL"}  device: ${what}${ok ? "" : ` (${got})`}`);
+  }
+}
+
+// Under --serve: one message of the page on the other device
+let finished: () => void;
+const finish = new Promise<void>((done) => (finished = done));
+function hear({ adapter, graph, ran, checks, error, done }: Said): void {
+  if (adapter !== undefined) {
+    console.log(`adapter: ${adapter ?? "none"}`);
+    checked = adapter !== null;
+    if (!checked && !has("--allow-none")) failed++;
+  }
+  if (ran) judge(chosen.find((g) => g.name === graph)!, ran);
+  if (checks) judgeDevice(checks);
+  if (error) {
+    failed++;
+    console.log(`FAIL  page: ${error}`);
+  }
+  if (done) finished();
+}
+
 const server = createServer((req, res) => {
+  if (value("--serve")) {
+    if (req.url === "/list") {
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ graphs: chosen, device: withDevice }));
+      return;
+    }
+    if (req.url === "/said" && req.method === "POST") {
+      const parts: Buffer[] = [];
+      req.on("data", (part: Buffer) => parts.push(part)).on("end", () => {
+        res.writeHead(204).end();
+        hear(JSON.parse(Buffer.concat(parts).toString()));
+      });
+      return;
+    }
+  }
   const [, root, ...rest] = decodeURIComponent(req.url!.split("?")[0]).split("/");
   try {
     const path = normalize(join(ROOTS[root], ...rest));
@@ -127,8 +185,25 @@ const server = createServer((req, res) => {
     res.writeHead(404).end();
   }
 });
-await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+const served = value("--serve");
+await new Promise<void>((done) => server.listen(Number(served ?? 0), "127.0.0.1", done));
 const { port } = server.address() as { port: number };
+for (const name of names.filter((name) => name !== "device" && !GRAPHS.some((g) => g.name.includes(name)))) {
+  failed++;
+  console.log(`FAIL  no graph is named ${name}`);
+}
+function end(): void {
+  console.log(failed ? `${failed} failed` : checked ? "ok: the same bytes on the GPU" : "no WebGPU adapter: nothing checked");
+  process.exitCode = failed ? 1 : 0;
+}
+if (served) {
+  console.log(`open http://localhost:${port}/page/page.html?list on the other device`);
+  await finish;
+  server.close();
+  server.closeAllConnections();
+  end();
+  process.exit();
+}
 
 const executablePath = value("--browser");
 const browser = has("--firefox")
@@ -138,7 +213,6 @@ const browser = has("--firefox")
       ...(executablePath ? { executablePath } : { channel: "chromium" }),
       args: ["--enable-unsafe-webgpu", ...(has("--software") ? ["--use-webgpu-adapter=swiftshader"] : [])],
     });
-let failed = 0, checked = false;
 try {
   const page = await browser.newPage();
   page.on("pageerror", (e) => console.log(`page: ${e.message}`));
@@ -149,28 +223,12 @@ try {
   console.log(`adapter: ${adapter ?? "none"}`);
   checked = !!adapter;
   if (adapter) {
-    for (const name of names.filter((name) => name !== "device" && !GRAPHS.some((g) => g.name.includes(name)))) {
-      failed++;
-      console.log(`FAIL  no graph is named ${name}`);
-    }
-    for (const graph of GRAPHS.filter((g) => !names.length || names.some((name) => g.name.includes(name)))) {
-      const { here, there, levels } = await page.evaluate((g) => (window as any).run(g), graph);
-      // The finest level too
-      const all = levels.at(-1)?.nodes === graph.nodes && levels.every((l: any) => l.iterations > 0);
-      const ok = all && here.hash === there.hash && here.chosen === there.chosen;
-      failed += ok ? 0 : 1;
-      const ran = levels.map((l: any) => `${l.nodes}:${l.iterations ?? `failed ${l.failed}`}`).join(" ");
-      console.log(`${ok ? "ok  " : "FAIL"}  ${graph.name}  cpu ${here.hash}  gpu ${there.hash}  levels ${ran}`);
-      if (here.chosen !== there.chosen) console.log(`      ${here.chosen}\n      ${there.chosen}`);
-    }
-    if (!names.length || names.includes("device")) {
+    for (const graph of chosen) judge(graph, await page.evaluate((g) => (window as any).run(g), graph));
+    if (withDevice) {
       // Chrome on Windows gives the fast GPU whatever it is asked for, so under --low-power the adapter itself says whether
       // `auto` should use it; before device(), which replaces `wake`
       const quick = !has("--low-power") || (await page.evaluate(() => (window as any).quick()));
-      for (const [what, ok, got] of await page.evaluate(() => (window as any).device())) {
-        failed += ok ? 0 : 1;
-        console.log(`${ok ? "ok  " : "FAIL"}  device: ${what}${ok ? "" : ` (${got})`}`);
-      }
+      judgeDevice(await page.evaluate(() => (window as any).device()));
       // The first run of a fresh page under auto, with WebGPU and without
       const fresh = async (gpu: boolean, nodes: number, slow = false): Promise<{ ran: string; asked: boolean }> => {
         const page = await browser.newPage();
@@ -210,5 +268,4 @@ try {
   await browser.close();
   server.close();
 }
-console.log(failed ? `${failed} failed` : checked ? "ok: the same bytes on the GPU" : "no WebGPU adapter: nothing checked");
-process.exitCode = failed ? 1 : 0;
+end();
