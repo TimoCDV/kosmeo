@@ -48,7 +48,7 @@ One program, `rust/src/bin/score.rs`, scores every drawing with kosmeo's own mea
 
 `stress` and edge spread say little about a tree, a layered drawing or a circle, where rows, columns, rings and the rim decide the lengths. They are judged there all the same, so that no measure is dropped where kosmeo is behind.
 
-**Memory is shown, not judged.** `native` and `python` give the peak of the whole process, the interpreter and its packages included, and `node` that of Node. `browser` gives the WebAssembly memory and the JavaScript heap after the run. On Linux a native program never shows less than the Python process that starts it, about 11 MB, so that number means "at most".
+**Memory is shown, not judged.** Every environment but `browser` gives the peak of the process that ran the layout: in `native` the program alone, in `python` and `node` with the interpreter and its packages. `browser` gives the WebAssembly memory and the JavaScript heap after the run. On Linux a native program that used less than about 11 MB still shows that much: the system counts the moment before the program starts, when its process is a copy of the harness's Python one.
 
 `results.json` also holds each run's angles below 25 degrees, width, height and all three overlap counts.
 
@@ -68,7 +68,7 @@ One program, `rust/src/bin/score.rs`, scores every drawing with kosmeo's own mea
 
 Stress is taken within the parts, since nodes in different parts have no distance in hops. Parts that drift far apart show as overlaps instead: the fitted drawing leaves them little room. `s_gd2` refuses a graph in parts, so its run there has failed and isn't judged.
 
-**Above 20,000 nodes only `mesh` and `tree` run**, at 50,000, for `classic`, `multilevel`, `tree` and `radial`. The random graphs cross so many edges there that counting them takes minutes for each drawing. A library that ran out of time or memory on a smaller graph isn't tried on these.
+**Above 20,000 nodes only `mesh` and `tree` run**, at 50,000, for `classic`, `multilevel`, `tree`, `radial` and `balloon`. The random graphs cross so many edges there that counting them takes minutes for each drawing. A library that ran out of time or memory on a smaller graph isn't tried on these.
 
 **`springs` is itself only below 1,000 nodes.** From there kosmeo draws it as `classic`, as it does for every user, so the larger graphs measure `classic` under its name. Below it, a run anneals node by node and is far slower than the force layouts beside it.
 
