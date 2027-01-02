@@ -123,6 +123,7 @@ type Ran = { here: { hash: string; chosen: string }; there: { hash: string; chos
 type Said = { adapter?: string | null; graph?: string; ran?: Ran; checks?: [string, boolean, string][]; error?: string; done?: boolean };
 const chosen = GRAPHS.filter((g) => !names.length || names.some((name) => g.name.includes(name)));
 const withDevice = !names.length || names.includes("device");
+const adapterOptions = has("--low-power") ? { adapter: "low-power" } : undefined;
 let failed = 0, checked = false;
 
 function judge(graph: Graph, { here, there, levels }: Ran): void {
@@ -145,7 +146,15 @@ function judgeDevice(checks: [string, boolean, string][]): void {
 // Under --serve: one message of the page on the other device
 let finished: () => void;
 const finish = new Promise<void>((done) => (finished = done));
+// A phone that locks its screen or loses the cable says nothing more; the longest check takes far less
+const SILENT_MINUTES = 15;
+let silence: NodeJS.Timeout | undefined;
+function listen(): void {
+  clearTimeout(silence);
+  silence = setTimeout(() => hear({ error: `nothing heard for ${SILENT_MINUTES} minutes`, done: true }), SILENT_MINUTES * 60_000);
+}
 function hear({ adapter, graph, ran, checks, error, done }: Said): void {
+  listen();
   if (adapter !== undefined) {
     console.log(`adapter: ${adapter ?? "none"}`);
     checked = adapter !== null;
@@ -163,7 +172,8 @@ function hear({ adapter, graph, ran, checks, error, done }: Said): void {
 const server = createServer((req, res) => {
   if (value("--serve")) {
     if (req.url === "/list") {
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ graphs: chosen, device: withDevice }));
+      listen();
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ graphs: chosen, device: withDevice, options: adapterOptions }));
       return;
     }
     if (req.url === "/said" && req.method === "POST") {
@@ -219,7 +229,7 @@ try {
   page.on("console", (m) => m.type() === "error" && console.log(`page: ${m.text()}`));
   await page.goto(`http://127.0.0.1:${port}/page/page.html`);
   await page.waitForFunction("window.ready", undefined, { timeout: 30_000 });
-  const adapter = await page.evaluate((low) => (window as any).open_(low ? { adapter: "low-power" } : undefined), has("--low-power"));
+  const adapter = await page.evaluate((options) => (window as any).open_(options), adapterOptions);
   console.log(`adapter: ${adapter ?? "none"}`);
   checked = !!adapter;
   if (adapter) {
