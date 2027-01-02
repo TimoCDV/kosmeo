@@ -89,6 +89,16 @@ const GRAPHS: Graph[] = [
     "multilevel: clustered-9001": { nodes: 9_001, count: 36_004, clustered: true, options: { preset: "multilevel" } },
     "multilevel: a star of 2,000 leaves": { nodes: 2_001, count: 2_000, star: true, from: 1, options: { preset: "multilevel" } },
   } as Record<string, Partial<Graph>>).map(([name, graph]) => ({ name: `3D: ${name}`, nodes: 1_000, count: 4_000, ...graph, options: { ...graph.options, dimensions: 3 } })),
+  // The levels that refine a coarse graph, at `springs`' own separation
+  ...[2, 3].flatMap((dimensions) =>
+    Object.entries({
+      "clustered-2500": { nodes: 2_500, count: 5_000, clustered: true },
+      "clustered-9001": { nodes: 9_001, count: 18_002, clustered: true },
+      "uniform-20000": { nodes: 20_000, count: 80_000 },
+    } as Record<string, Pick<Graph, "nodes" | "count" | "clustered">>).map(([name, graph]) => ({
+      name: `springs in ${dimensions}D: ${name}`, ...graph, options: { preset: "springs", dimensions },
+    })),
+  ),
   ...[2, 3].flatMap((dimensions) =>
     Object.entries({
       "uniform-1000": {},

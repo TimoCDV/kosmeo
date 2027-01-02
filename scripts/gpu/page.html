@@ -170,13 +170,17 @@ window.device = async () => {
   const [there, here] = [await laid({ device: "gpu" }, {}, small), await laid({}, {}, small)];
   expect("300 nodes: the same bytes on the GPU and, under auto, on the CPU", there.hash === here.hash && there.ran === "gpu, asked" && here.ran === "cpu, size", `${there.ran}; ${here.ran}`);
   const clusters = { nodes: 2_500, count: 5_000, clustered: true };
-  const [coarse, coarseHere] = [await laid({ preset: "kosmeo", device: "gpu" }, {}, clusters), await laid({ preset: "kosmeo", device: "cpu" }, {}, clusters)];
-  expect("kosmeo's coarse path: the same bytes on the GPU", coarse.hash === coarseHere.hash && coarse.ran === "gpu, asked", coarse.error ?? coarse.ran);
+  for (const preset of ["kosmeo", "springs"]) {
+    const [coarse, coarseHere] = [await laid({ preset, device: "gpu" }, {}, clusters), await laid({ preset, device: "cpu" }, {}, clusters)];
+    expect(`${preset}'s coarse path: the same bytes on the GPU`, coarse.hash === coarseHere.hash && coarse.ran === "gpu, asked", coarse.error ?? coarse.ran);
+  }
   const solid = await laid({ device: "gpu", ...space });
   expect("3D: the CPU's bytes", solid.hash === solidHere.hash && solid.ran === "gpu, asked", solid.error ?? solid.ran);
   same("2D after it", await laid({ device: "gpu" }), "gpu, asked");
-  const [core, coreHere] = [await laid({ preset: "kosmeo", device: "gpu", ...space }, {}, clusters), await laid({ preset: "kosmeo", device: "cpu", ...space }, {}, clusters)];
-  expect("kosmeo's coarse path in 3D: the same bytes on the GPU", core.hash === coreHere.hash && core.ran === "gpu, asked", core.error ?? core.ran);
+  for (const preset of ["kosmeo", "springs"]) {
+    const [core, coreHere] = [await laid({ preset, device: "gpu", ...space }, {}, clusters), await laid({ preset, device: "cpu", ...space }, {}, clusters)];
+    expect(`${preset}'s coarse path in 3D: the same bytes on the GPU`, core.hash === coreHere.hash && core.ran === "gpu, asked", core.error ?? core.ran);
+  }
   for (const [what, options, run] of [["layered", { preset: "layered" }], ["hide in 3D", { hide: "auto", ...space }], ["resumeFrom", {}, { resumeFrom: cpu.positions }]]) {
     const { error } = await laid({ device: "gpu", ...options }, run);
     expect(`gpu with ${what} is refused`, error?.code === "Unsupported" && error.detail.option === "device", error);
