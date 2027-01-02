@@ -12,9 +12,9 @@ npm run trial             # a short run to see that it works, into out/trial/
 npm test                  # the rules that decide a win
 ```
 
-`npm run bench` builds the WebAssembly package, the native programs and the Python wheel from this checkout, writes the graphs, times every cell one at a time, scores the drawings and writes `results/results.json` and one table per family. Parts of a run: `-- --only force,stress`, `-- --env browser,native`, `-- --sizes 1000,5000`, `-- --no-build`. A run replaces the tables of the families it covers, and `results.json` whole.
+`npm run bench` builds the WebAssembly package, the native programs and the Python wheel from this checkout, writes the graphs, times every cell one at a time, scores the drawings and writes `results/results.json` and one table per family. Parts of a run: `-- --only force,stress`, `-- --env browser,native`, `-- --sizes 1000,5000`, `-- --no-build`. `-- --ogdf` adds OGDF to the native runs of `radial`, `balloon` and `circle`; it is under the GPL and kept apart, see [ogdf/README.md](ogdf/README.md). A run replaces the tables of the families it covers, and `results.json` whole.
 
-It needs what building kosmeo needs (see [CONTRIBUTING.md](../CONTRIBUTING.md)), `uv`, Graphviz on `PATH`, and Playwright's Chromium (`npx playwright install chromium`). The native runs of `radial`, `balloon` and `circle` also need CMake and a C++20 compiler: they download OGDF and compile it, which takes long the first time. `s-gd2` has no wheel for every platform and may need a C++ compiler.
+It needs what building kosmeo needs (see [CONTRIBUTING.md](../CONTRIBUTING.md)), `uv`, Graphviz on `PATH`, and Playwright's Chromium (`npx playwright install chromium`). `s-gd2` has no wheel for every platform and may need a C++ compiler.
 
 **For numbers that count, nothing else may run**: no builds, tests or browsers, no other benchmark, no indexing or virus scan, on mains power. The run reports how busy the processor was before and after, and warns above 10 %.
 
@@ -76,7 +76,7 @@ Stress is taken within the parts, since nodes in different parts have no distanc
 
 **`radial` counts overlaps in the fitted drawing**, unlike `tree`. d3-hierarchy and igraph take no node size, so the harness sets their rings 55 apart, and a count of the drawings as returned would judge that number. It is not in kosmeo's favour: kosmeo widens its rings until no nodes overlap, and fitting takes that room away again. The count as returned is in `results.json` (`overlaps_native`). Graphviz `twopi` and OGDF pick a central node as the root, so their drawings can have fewer rings; the others start at the tree's own root.
 
-**`balloon` has one rival.** OGDF's `BalloonLayout` starts from the centre of the tree and shrinks each circle of children quickly, so its drawings of deep trees grow very wide. No JavaScript or Python library is known to draw balloon trees.
+**`balloon` has one rival, and only with `--ogdf`.** Without it the table says "No competitor" and names what was left out. OGDF's `BalloonLayout` starts from the centre of the tree and shrinks each circle of children quickly, so its drawings of deep trees grow very wide. No JavaScript or Python library is known to draw balloon trees.
 
 **`focus` is compared with other drawings in rings, not with the same drawing.** kosmeo puts the top node by PageRank in the middle and the others on rings by their hops from it. Graphviz `twopi` uses hops too, from a central node of its own choice. cytoscape.js `concentric` makes its rings by degree. No Python library is known to do either. As with `springs`, kosmeo anneals below 1,000 nodes and is slow there; from 1,000 nodes it builds the rings at once.
 
@@ -91,7 +91,7 @@ Not yet: the GPU.
 ## Add a library
 
 1. Pin its exact version in `package.json`, `python/pyproject.toml`, `rust/Cargo.toml` or `ogdf/CMakeLists.txt`, and add its licence below.
-2. Add its layout to `js/layouts.ts`, `python/cell.py` or `NATIVE` in `run.ts`.
+2. Add its layout to `js/layouts.ts`, `python/cell.py`, `NATIVE` in `run.ts` or, for OGDF, `ogdf/ogdf.ts`, which also names its family.
 3. Name it in `matrix.ts`, with a `*` when it takes a number of iterations.
 
 ## Licences
@@ -110,7 +110,7 @@ Read from each package at the pinned version. A library under the GPL runs in a 
 | cytoscape.js, cytoscape-fcose | 3.35.1, 2.2.0 | MIT |
 | elkjs | 0.12.2 | EPL-2.0 or GPL-3.0-or-later |
 | Graphviz, as `@hpcc-js/wasm-graphviz` and as installed | 1.32.1, see the table | Apache-2.0 around EPL; EPL |
-| OGDF | foxglove-202510 | GPL-2.0 or GPL-3.0 |
+| OGDF, only with `--ogdf` | foxglove-202510 | GPL-2.0 or GPL-3.0 |
 | NetworkX | 3.7 | BSD-3-Clause |
 | python-igraph | 1.0.0 | GPL-2.0-or-later |
 | s_gd2 | 1.8.1 | MIT |

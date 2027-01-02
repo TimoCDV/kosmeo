@@ -2,7 +2,8 @@
 // drawing with kosmeo's measures, and writes results.json and one table per family.
 //   npm run bench              the real run, into results/
 //   npm run trial              a short one, into out/trial/
-// With --only family,... --env browser,... --sizes 100,... a part of either; --no-build keeps the last builds.
+// With --only family,... --env browser,... --sizes 100,... a part of either; --no-build keeps the last builds; --ogdf
+// adds OGDF to the native runs (ogdf/README.md).
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -12,7 +13,8 @@ import { parseArgs } from "node:util";
 import { build } from "esbuild";
 import { chromium, type Browser } from "playwright";
 import { dot, dotPositions, LIBRARIES } from "./js/layouts.ts";
-import { ENVIRONMENTS, FAMILIES, graphsOf, REAL_RUN, TRIAL, type Environment } from "./matrix.ts";
+import { ENVIRONMENTS, FAMILIES, graphsOf, REAL_RUN, TRIAL, type Environment, type Family } from "./matrix.ts";
+import { buildOgdf, OGDF_LAYOUTS, ogdfCommand, ogdfRivals, ogdfVersion } from "./ogdf/ogdf.ts";
 import { table, type Cell } from "./table.ts";
 
 const { values: given } = parseArgs({
@@ -22,6 +24,7 @@ const { values: given } = parseArgs({
     env: { type: "string" },
     sizes: { type: "string" },
     "no-build": { type: "boolean", default: false },
+    ogdf: { type: "boolean", default: false },
   },
 });
 const mode = { ...(given.trial ? TRIAL : REAL_RUN) };
@@ -29,9 +32,11 @@ if (given.sizes) {
   mode.sizes = mode.shapeSizes = given.sizes.split(",").map(Number);
   mode.largeSizes = [];
 }
-const families = FAMILIES.filter((f) => !given.only || given.only.split(",").includes(f.name));
+const withOgdf = (f: Family): Family => ({ ...f, rivals: { ...f.rivals, native: [...f.rivals.native, ...ogdfRivals(f.name)] } });
+const families = FAMILIES.filter((f) => !given.only || given.only.split(",").includes(f.name)).map((f) => (given.ogdf ? withOgdf(f) : f));
 const environments = ENVIRONMENTS.filter((e) => !given.env || given.env.split(",").includes(e));
 if (!families.length || !environments.length) throw new Error("--only or --env names nothing in matrix.ts");
+const needsOgdf = given.ogdf && environments.includes("native") && families.some((f) => ogdfRivals(f.name).length > 0);
 
 const HERE = import.meta.dirname;
 const ROOT = resolve(HERE, "..");
@@ -40,9 +45,6 @@ const OUT = given.trial ? WORK : join(HERE, "results");
 const GRAPHS = join(WORK, "graphs");
 const exe = platform() === "win32" ? ".exe" : "";
 const rust = (name: string) => join(HERE, "rust/target/release", name + exe);
-/** The OGDF program, built only for a run that needs it: compiling OGDF is long work the first time. */
-const OGDF = join(HERE, "ogdf/build/bin", `ogdf_layout${exe}`);
-const needsOgdf = environments.includes("native") && families.some((f) => f.rivals.native.some((r) => r.startsWith("OGDF ")));
 const PYTHON = join(HERE, platform() === "win32" ? "python/.venv/Scripts/python.exe" : "python/.venv/bin/python");
 rmSync(WORK, { recursive: true, force: true });
 for (const dir of [GRAPHS, join(WORK, "positions"), join(WORK, "page"), OUT]) mkdirSync(dir, { recursive: true });
@@ -52,10 +54,7 @@ const bash = platform() === "win32" ? join(process.env.ProgramFiles ?? "C:/Progr
 if (!given["no-build"]) {
   sh(bash, ["scripts/engine-fresh.sh"], ROOT);
   sh("cargo", ["build", "--release", "--locked", "--manifest-path", "rust/Cargo.toml"]);
-  if (needsOgdf) {
-    sh("cmake", ["-S", "ogdf", "-B", "ogdf/build"]);
-    sh("cmake", ["--build", "ogdf/build", "--config", "Release", "--target", "ogdf_layout", "--parallel", `${cpus().length}`]);
-  }
+  if (needsOgdf) buildOgdf();
   // --reinstall-package: uv would keep a wheel built from an older engine of the same version
   sh("uv", ["sync", "--locked", "--project", "python", "--reinstall-package", "kosmeo"]);
 }
@@ -118,10 +117,6 @@ const program = (bin: string, layout: string, settings: string): Native => ({
   settings,
   command: (graph, out, dims, seed) => [rust(bin), join(GRAPHS, `${graph}.json`), `${out}.bin`, layout, `${dims}`, `${seed}`],
 });
-const ogdf = (layout: string, settings: string): Native => ({
-  settings: `${settings}, defaults; nodes 14 wide; one thread`,
-  command: (graph, out, dims, seed) => [OGDF, join(GRAPHS, `${graph}.json`), `${out}.bin`, layout, `${dims}`, `${seed}`],
-});
 const graphviz = (engine: string, more = "", clusters = false): Native => ({
   settings: `${engine}, ${clusters ? "a cluster per group, " : ""}${more ? `${more}, ` : ""}defaults; edges not routed; nodes 14 pt wide`,
   command(graph, out, dims, seed) {
@@ -147,9 +142,12 @@ const NATIVE: Record<string, Native> = {
   "Graphviz dot": graphviz("dot"),
   "Graphviz twopi": graphviz("twopi"),
   "Graphviz circo": graphviz("circo"),
-  "OGDF balloon": ogdf("balloon", "BalloonLayout"),
-  "OGDF circular": ogdf("circular", "CircularLayout"),
-  "OGDF radial tree": ogdf("radial tree", "RadialTreeLayout"),
+  ...Object.fromEntries(
+    Object.entries(OGDF_LAYOUTS).map(([name, { layout, settings }]): [string, Native] => [
+      name,
+      { settings, command: (graph, out, dims, seed) => ogdfCommand(layout, join(GRAPHS, `${graph}.json`), `${out}.bin`, dims, seed) },
+    ]),
+  ),
   "egraph ForceAtlas2": program("egraph", "forceatlas2", "ForceAtlas2Solver from PivotMDS, defaults"),
   "egraph full SGD": program("egraph", "full-sgd", "SgdSolver::full from PivotMDS, defaults"),
   "egraph sparse SGD": program("egraph", "sparse-sgd", "SgdSolver::ortmann_sparse_stress from PivotMDS, defaults"),
@@ -329,7 +327,7 @@ const meta = {
     chromium: chromiumVersion,
     rust: said("rustc", ["--version"]),
     graphviz: environments.includes("native") ? said("dot", ["-V"]) : undefined,
-    ogdf: needsOgdf ? /^# (\S+), by its commit/m.exec(readFileSync(join(HERE, "ogdf/CMakeLists.txt"), "utf8"))?.[1] : undefined,
+    ogdf: needsOgdf ? ogdfVersion() : undefined,
     npm: JSON.parse(readFileSync(join(HERE, "package.json"), "utf8")).dependencies,
     python: environments.includes("python") ? JSON.parse(said(PYTHON, ["python/cell.py", "--versions"])) : undefined,
     crates: { "egraph-rs": /name = "egraph-rs"\nversion = "([^"]+)"/.exec(readFileSync(join(HERE, "rust/Cargo.lock"), "utf8").replaceAll("\r", ""))?.[1] },
@@ -352,8 +350,11 @@ const lines = [
   `Up to ${mode.repeats} warm runs, each with its own seed, until ${mode.enoughMs / 1000} s; the median is shown. Cells end after ${mode.timeoutMs / 1000} s.`,
   "What the columns mean and how time is matched: the README beside run.ts.",
 ];
-for (const family of families)
-  writeFileSync(join(OUT, `${family.name}.md`), table(family.name, cells.filter((c) => c.family === family.name), { trial: given.trial, lines }));
+const leftOut = "OGDF has a layout to compare here, but this run left it out: see ogdf/README.md.";
+for (const family of families) {
+  const own = !needsOgdf && environments.includes("native") && ogdfRivals(family.name).length > 0 ? [...lines, leftOut] : lines;
+  writeFileSync(join(OUT, `${family.name}.md`), table(family.name, cells.filter((c) => c.family === family.name), { trial: given.trial, lines: own }));
+}
 console.log(`\nWritten to ${OUT}`);
 process.exit(0);
 

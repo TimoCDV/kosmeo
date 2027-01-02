@@ -18,6 +18,6 @@ FetchContent_MakeAvailable(ogdf)
 
 add_executable(ogdf_layout main.cpp)
 target_compile_features(ogdf_layout PRIVATE cxx_std_20)
-# The same place on every system, where run.ts looks
+# The same place on every system, where ogdf.ts looks
 set_target_properties(ogdf_layout PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/bin>")
 target_link_libraries(ogdf_layout PRIVATE OGDF)
